@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""
+Find the official YouTube upload (music video or official audio) for a song,
+using yt-dlp's search (metadata only, nothing is downloaded).
+
+Setup:
+    pip install yt-dlp
+    (update it now and then: pip install -U yt-dlp)
+
+Usage:
+    python find_music_video_ytdlp.py "In Love with Myself"
+    python find_music_video_ytdlp.py "In Love with Myself" "Petite Meller;Kalman Chodakiewitz;Eli Shiffman"
+
+From other code (same call as before):
+    import find_music_video_ytdlp as find_music_video
+    url = find_music_video.find(name, artist)   # returns a URL or None
+
+Features:
+  * retries with backoff when YouTube returns an error or an empty result
+  * a random 2-4 second pause after each real network lookup
+  * results are cached in url_cache.json, so re-runs skip songs already found
+  * one failing song never crashes the whole batch
+"""
+
+import json
+import random
+import re
+import sys
+import time
+from difflib import SequenceMatcher
+from pathlib import Path
+
+CACHE_FILE = Path("url_cache.json")
+SEARCH_RESULTS = 10          # how many results to score per search
+MAX_ATTEMPTS = 4             # tries per search before giving up
+DELAY_RANGE = (2.0, 4.0)     # seconds to pause after each real lookup
+
+# Words in a title that usually mean "not the original song".
+PENALTY_WORDS = {
+    "karaoke": 40, "instrumental": 30, "cover": 30, "remix": 25,
+    "reaction": 40, "reacts": 40, "live": 15, "slowed": 30, "reverb": 30,
+    "sped up": 30, "nightcore": 40, "8d": 30, "tutorial": 40, "lesson": 40,
+    "piano": 15, "acoustic": 10, "shorts": 30, "mashup": 30, "review": 30,
+    "full album": 40, "lyrics": 10, "lyric": 10,
+}
+# Words that usually mean "the official release" (video OR audio).
+BONUS_WORDS = {
+    "official audio": 40, "official music video": 40, "official video": 35,
+    "official lyric video": 30, "official visualizer": 30, "official": 20,
+    "music video": 20,
+}
+
+
+# --------------------------------------------------------------------------
+# Text helpers
+# --------------------------------------------------------------------------
+
+def normalize(s: str) -> str:
+    """Lowercase and strip punctuation, keeping letters from any language
+    (so Japanese, Portuguese etc. titles are not reduced to nothing)."""
+    s = re.sub(r"[^\w\s]", " ", s.lower())
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def clean_title(title: str) -> str:
+    """Drop '(feat. ...)', '(with ...)', '[...]' style extras from a track name."""
+    title = re.sub(r"[\(\[]\s*(feat|ft|with|from)\b[^\)\]]*[\)\]]", " ", title, flags=re.I)
+    return re.sub(r"\s+", " ", title).strip()
+
+
+def parse_artists(arg: str) -> list[str]:
+    """Split a semicolon-separated artist list; the first is the primary artist."""
+    return [a.strip() for a in (arg or "").split(";") if a.strip()]
+
+
+# --------------------------------------------------------------------------
+# Searching with yt-dlp
+# --------------------------------------------------------------------------
+
+def search_once(query: str) -> list[dict]:
+    import yt_dlp
+
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "extract_flat": True,    # metadata only, no per-video page requests
+        "skip_download": True,
+        "socket_timeout": 15,
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(f"ytsearch{SEARCH_RESULTS}:{query}", download=False)
+    entries = (info or {}).get("entries") or []
+    return [e for e in entries if e and e.get("id")]
+
+
+def search(query: str) -> list[dict]:
+    """Search with retries. Empty results are retried once, since they are
+    often a temporary throttling symptom rather than a real 'no match'."""
+    empty_retries = 1
+    last_error = None
+    for attempt in range(MAX_ATTEMPTS):
+        try:
+            results = search_once(query)
+            if results:
+                return results
+            if empty_retries == 0:
+                return []
+            empty_retries -= 1
+        except ImportError:
+            raise
+        except Exception as e:  # network errors, bot checks, rate limits...
+            last_error = e
+        if attempt < MAX_ATTEMPTS - 1:
+            wait = 3 * (2 ** attempt) + random.uniform(0, 2)   # ~3s, 6s, 12s
+            time.sleep(wait)
+    if last_error:
+        raise RuntimeError(f"search failed after {MAX_ATTEMPTS} attempts: {last_error}")
+    return []
+
+
+# --------------------------------------------------------------------------
+# Scoring
+# --------------------------------------------------------------------------
+
+def score(entry: dict, query: str, artists: list[str]) -> float:
+    raw_title = entry.get("title") or ""
+    channel = entry.get("channel") or entry.get("uploader") or ""
+    channel_norm = normalize(channel)
+    title = normalize(raw_title)
+    q = normalize(query)
+    s = 0.0
+
+    # Artist matching: the first listed artist is the primary one.
+    for i, artist in enumerate(artists):
+        a = normalize(artist)
+        if not a:
+            continue
+        weight = 30 if i == 0 else 10
+        if a in title or a in channel_norm:
+            s += weight
+            title = title.replace(a, " ")   # don't let the artist dilute title similarity
+    title = re.sub(r"\s+", " ", title).strip()
+
+    # Title similarity (0-60), exact containment, and word overlap.
+    s += SequenceMatcher(None, q, title).ratio() * 60
+    if q and q in title:
+        s += 30
+    q_words = set(q.split())
+    s += 20 * len(q_words & set(title.split())) / max(len(q_words), 1)
+
+    # Official-release signals and unwanted-version penalties.
+    lowered = raw_title.lower()
+    for word, pts in BONUS_WORDS.items():
+        if word in lowered:
+            s += pts
+            break
+    for word, pts in PENALTY_WORDS.items():
+        if word in lowered and word not in q:
+            s -= pts
+
+    # Channel signals.
+    chan_lower = channel.lower()
+    if "vevo" in chan_lower:
+        s += 20
+    if chan_lower.endswith("- topic"):
+        s += 20                     # auto-generated official uploads
+    if entry.get("channel_is_verified"):
+        s += 10
+
+    # Popularity (small weight) and a sane duration for a song.
+    views = entry.get("view_count") or 0
+    if views > 0:
+        s += min(len(str(int(views))) * 2, 20)
+    secs = entry.get("duration") or 0
+    if secs and not (90 <= secs <= 600):
+        s -= 20
+    return s
+
+
+def find_music_video(query: str, artists: list[str] | None = None) -> str | None:
+    artists = artists or []
+    query = clean_title(query) or query
+    primary = artists[0] if artists else ""
+
+    results = search(f"{query} {primary} official".replace("  ", " ").strip())
+    if not results and primary:
+        results = search(f"{query} official")
+    if not results:
+        return None
+
+    best = max(results, key=lambda e: score(e, query, artists))
+    return f"https://www.youtube.com/watch?v={best['id']}"
+
+
+# --------------------------------------------------------------------------
+# Cache + public entry point
+# --------------------------------------------------------------------------
+
+def _load_cache() -> dict:
+    try:
+        return json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_cache(cache: dict) -> None:
+    try:
+        CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False, indent=2),
+                              encoding="utf-8")
+    except OSError as e:
+        print(f"  (could not write cache: {e})", file=sys.stderr)
+
+
+def find(song_name: str, artist: str = "", use_cache: bool = True) -> str | None:
+    """Return the best YouTube URL for a song, or None. Never raises on lookup errors."""
+    artists = parse_artists(artist)
+    key = f"{normalize(song_name)}|{normalize(';'.join(artists))}"
+
+    cache = _load_cache() if use_cache else {}
+    if key in cache:
+        print(f"{cache[key]}  (cached)")
+        return cache[key]
+
+    try:
+        url = find_music_video(song_name, artists)
+    except ImportError:
+        print("yt-dlp is not installed. Run: pip install yt-dlp", file=sys.stderr)
+        raise
+    except Exception as e:
+        print(f"skipped: {e}")
+        time.sleep(random.uniform(*DELAY_RANGE))
+        return None
+
+    if url:
+        print(url)
+        if use_cache:
+            cache[key] = url
+            _save_cache(cache)
+    else:
+        print("No results found.")
+
+    time.sleep(random.uniform(*DELAY_RANGE))
+    return url
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or len(sys.argv) > 3:
+        print(f'Usage: python {sys.argv[0]} "song title" ["artist1;artist2;..."]',
+              file=sys.stderr)
+        sys.exit(1)
+    result = find(sys.argv[1].strip(), sys.argv[2] if len(sys.argv) == 3 else "")
+    sys.exit(0 if result else 3)

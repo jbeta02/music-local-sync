@@ -2,3 +2,7 @@
 .cache
 __pycache__/
 .venv
+Liked_Songs.csv
+Liked_Songs_copy.csv
+url_cache.json
+songs_and_artists.csv

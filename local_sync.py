@@ -1,7 +1,8 @@
 import get_list_exportify
 import parse_liked_songs
-import find_music_video_yt_dlp as find_music_video # TODO (Maybe) try a new strat: look up "[name] song" + artist data then get top result
+import find_music_video_yt_dlp as find_music_video
 import youtube_downloader
+import clean_up
 from time import sleep
 import subprocess
 
@@ -15,16 +16,16 @@ for song in songs:
     name = song["Track Name"]
     print(name)
     artist = song["Artist Name(s)"]
-    song["URL"] = find_music_video.find(name, artist) # find url using extracted data in songs dict
+    url, title = find_music_video.find(name, artist) # find url and youtube title using extracted data in songs dict
+    song["URL"] = url
+    song["YT Title"] = title
     sleep(1)
 parse_liked_songs.write_songs(songs) # out: songs_and_artists.csv
 
 # download from youtube
 for song in songs:
     youtube_downloader.download(song["URL"])
-
-# move downloaded files to a transfer folder
-# TODO: create script that detects songs just downloaded and moves them to download folder
+youtube_downloader.move_downloads()
 
 # move to phone
 result = subprocess.run(
@@ -44,4 +45,5 @@ else:
     print(f"Script failed or some files were unconfirmed (exit code {result.returncode}).")
 
 
-# TODO clean up (delete unneeded fields)
+# clean up 
+result = clean_up.run(dry_run=True) # dry_run=True

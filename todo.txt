@@ -1,0 +1,12 @@
+refactor
+    - change files names to be more intuitive
+
+finish first time setup
+
+add prompt for password in local_sync
+
+re-add exportify
+
+test e2e of completed app
+
+create readme showing how to setup and use

@@ -5,6 +5,8 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from pathlib import Path
 from time import sleep
+import os
+from dotenv import load_dotenv
 
 def extract():
     # Initialize the browser
@@ -22,7 +24,7 @@ def extract():
     # Login (expect user to already be logged in)
     # input id="username"
     username = wait.until(EC.visibility_of_element_located((By.ID, "username")))
-    username.send_keys("jbeta02@gmail.com")
+    username.send_keys(os.getenv("SPOTIFY_EMAIL"))
 
     # click continue
     continue_button = wait.until(EC.visibility_of_element_located((By.XPATH, "/html/body/div[1]/main/section/div/div/form/button/span")))
@@ -35,7 +37,7 @@ def extract():
     # password
     # input id="password"
     username = wait.until(EC.visibility_of_element_located((By.ID, "password")))
-    username.send_keys() # TODO add password pull from .env
+    username.send_keys("SPOTIFY_PASSWORD")
 
     # click login
     login_button = wait.until(EC.visibility_of_element_located((By.XPATH, "/html/body/div[1]/main/section/div/div/form/button/span")))

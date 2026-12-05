@@ -11,9 +11,9 @@ Usage:
     python find_music_video_ytdlp.py "In Love with Myself"
     python find_music_video_ytdlp.py "In Love with Myself" "Petite Meller;Kalman Chodakiewitz;Eli Shiffman"
 
-From other code (same call as before):
+From other code:
     import find_music_video_ytdlp as find_music_video
-    url = find_music_video.find(name, artist)   # returns a URL or None
+    url, title = find_music_video.find(name, artist)   # (None, None) if not found
 
 Features:
   * retries with backoff when YouTube returns an error or an empty result
@@ -177,7 +177,9 @@ def score(entry: dict, query: str, artists: list[str]) -> float:
     return s
 
 
-def find_music_video(query: str, artists: list[str] | None = None) -> str | None:
+def find_music_video(query: str,
+                     artists: list[str] | None = None) -> tuple[str | None, str | None]:
+    """Return (url, title) of the best match, or (None, None) if nothing was found."""
     artists = artists or []
     query = clean_title(query) or query
     primary = artists[0] if artists else ""
@@ -186,10 +188,10 @@ def find_music_video(query: str, artists: list[str] | None = None) -> str | None
     if not results and primary:
         results = search(f"{query} official")
     if not results:
-        return None
+        return None, None
 
     best = max(results, key=lambda e: score(e, query, artists))
-    return f"https://www.youtube.com/watch?v={best['id']}"
+    return f"https://www.youtube.com/watch?v={best['id']}", best.get("title")
 
 
 # --------------------------------------------------------------------------
@@ -211,36 +213,44 @@ def _save_cache(cache: dict) -> None:
         print(f"  (could not write cache: {e})", file=sys.stderr)
 
 
-def find(song_name: str, artist: str = "", use_cache: bool = True) -> str | None:
-    """Return the best YouTube URL for a song, or None. Never raises on lookup errors."""
+def find(song_name: str, artist: str = "",
+         use_cache: bool = True) -> tuple[str | None, str | None]:
+    """Return (url, title) for the best YouTube match, or (None, None).
+
+    Never raises on lookup errors. The title is YouTube's own video title,
+    e.g. "Petite Meller - In Love With Myself (Official Video)".
+    """
     artists = parse_artists(artist)
     key = f"{normalize(song_name)}|{normalize(';'.join(artists))}"
 
     cache = _load_cache() if use_cache else {}
-    if key in cache:
-        print(f"{cache[key]}  (cached)")
-        return cache[key]
+    entry = cache.get(key)
+    # Old-format cache entries were plain URL strings with no title; ignore
+    # them so the song is looked up again and saved in the new format.
+    if isinstance(entry, dict) and entry.get("url"):
+        print(f"{entry['url']}  (cached)")
+        return entry["url"], entry.get("title")
 
     try:
-        url = find_music_video(song_name, artists)
+        url, title = find_music_video(song_name, artists)
     except ImportError:
         print("yt-dlp is not installed. Run: pip install yt-dlp", file=sys.stderr)
         raise
     except Exception as e:
         print(f"skipped: {e}")
         time.sleep(random.uniform(*DELAY_RANGE))
-        return None
+        return None, None
 
     if url:
         print(url)
         if use_cache:
-            cache[key] = url
+            cache[key] = {"url": url, "title": title}
             _save_cache(cache)
     else:
         print("No results found.")
 
     time.sleep(random.uniform(*DELAY_RANGE))
-    return url
+    return url, title
 
 
 if __name__ == "__main__":
@@ -248,5 +258,7 @@ if __name__ == "__main__":
         print(f'Usage: python {sys.argv[0]} "song title" ["artist1;artist2;..."]',
               file=sys.stderr)
         sys.exit(1)
-    result = find(sys.argv[1].strip(), sys.argv[2] if len(sys.argv) == 3 else "")
-    sys.exit(0 if result else 3)
+    url, title = find(sys.argv[1].strip(), sys.argv[2] if len(sys.argv) == 3 else "")
+    if title:
+        print(f"Title: {title}")
+    sys.exit(0 if url else 3)

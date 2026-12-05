@@ -4,7 +4,10 @@
   using only built-in Windows components. No ADB, no developer mode, no installs.
 
 .PARAMETER Source
-  Folder on the PC containing the MP3 files. Default: .\music
+  Folder on the PC containing the MP3 files.
+  Default: the youtube_downloader_output folder inside your Downloads folder
+  (where youtube_downloader.py moves the songs). You are not prompted for it;
+  pass -Source to use a different folder.
 
 .PARAMETER DestFolder
   Folder on the phone to copy into, relative to the storage root. Created if missing.
@@ -31,27 +34,26 @@ param(
 $ErrorActionPreference = "Stop"
 
 # ---------- Choose source folder ----------
-# The default is the current Windows user's Music folder (nothing is saved or remembered).
-# This also follows the folder if it has been moved, e.g. redirected into OneDrive.
-$defaultPath = [Environment]::GetFolderPath('MyMusic')
+$OutputFolderName = "youtube_downloader_output"
+$shell = New-Object -ComObject Shell.Application
 
-if (-not $Source) {
-    Write-Host ""
-    Write-Host "Music folder to send:" -ForegroundColor Cyan
-    Write-Host "  Default: $defaultPath"
-    $answer = Read-Host "Type a custom path, or press Enter to use the default (Users/../Music)"
-    $answer = $answer.Trim().Trim('"')
+$downloadsPath = $null
+try { $downloadsPath = $shell.NameSpace('shell:Downloads').Self.Path } catch { }
+if (-not $downloadsPath) { $downloadsPath = Join-Path $env:USERPROFILE 'Downloads' }
+$defaultPath = Join-Path $downloadsPath $OutputFolderName
 
-    if ([string]::IsNullOrWhiteSpace($answer)) {
-        $Source = $defaultPath
-    } else {
-        $Source = $answer
-    }
+# No prompt: pass -Source to send a different folder, otherwise the default above is used.
+if ([string]::IsNullOrWhiteSpace($Source)) {
+    $Source = $defaultPath
+} else {
+    $Source = $Source.Trim().Trim('"')
 }
+Write-Host ""
+Write-Host "Music folder to send: $Source" -ForegroundColor Cyan
 
 # ---------- Validate source ----------
 if (-not (Test-Path $Source -PathType Container)) {
-    throw "Source folder '$Source' not found."
+    throw "Source folder '$Source' not found. (If you meant the default, run youtube_downloader.py first, or pass -Source with another folder.)"
 }
 $files = @(Get-ChildItem $Source -Filter *.mp3 -File)
 if ($files.Count -eq 0) {
@@ -60,7 +62,6 @@ if ($files.Count -eq 0) {
 Write-Host "Found $($files.Count) MP3 file(s) in '$Source'."
 
 # ---------- Detect the phone ----------
-$shell  = New-Object -ComObject Shell.Application
 $thisPC = $shell.NameSpace(17)   # "This PC"
 
 # Snapshot BEFORE the phone is plugged in

@@ -1,12 +1,6 @@
 refactor
     - change files names to be more intuitive
 
-delete Liked_Songs from downloads with clean_up
-
-finish first time setup
-
-add prompt for password in local_sync
-
 re-add exportify
 
 test e2e of completed app

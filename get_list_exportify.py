@@ -6,9 +6,13 @@ from selenium.webdriver.support import expected_conditions as EC
 from pathlib import Path
 from time import sleep
 import os
-from dotenv import load_dotenv
+import getpass
 
 def extract():
+
+    # get password from user but dont show it while it is getting typed
+    spotify_password = getpass.getpass("Enter Spotify password to automate login (will not be saved or displayed for your security): ")
+
     # Initialize the browser
     driver = webdriver.Firefox()
 
@@ -37,7 +41,7 @@ def extract():
     # password
     # input id="password"
     username = wait.until(EC.visibility_of_element_located((By.ID, "password")))
-    username.send_keys("SPOTIFY_PASSWORD")
+    username.send_keys(spotify_password)
 
     # click login
     login_button = wait.until(EC.visibility_of_element_located((By.XPATH, "/html/body/div[1]/main/section/div/div/form/button/span")))

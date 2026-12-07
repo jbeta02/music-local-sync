@@ -1,5 +1,1 @@
-re-add exportify
-
-test e2e of completed app
-
 create readme showing how to setup and use

@@ -9,9 +9,10 @@ importing each other. It imports neither of them.
 import sys
 import uuid
 from pathlib import Path
+from time import time, sleep
+import os
 
 OUTPUT_FOLDER_NAME = "youtube_downloader_output"   # created inside Downloads
-
 
 def get_downloads_folder() -> Path:
     """Return the user's Downloads folder.
@@ -42,3 +43,25 @@ def get_downloads_folder() -> Path:
 def get_output_folder() -> Path:
     """The folder the songs live in: <Downloads>/youtube_downloader_output."""
     return get_downloads_folder() / OUTPUT_FOLDER_NAME
+
+
+def is_file_ready(file_path: Path, wait_seconds=1, timeout=60):
+    start = time()
+    while time() - start < timeout and not os.path.exists(file_path):
+        pass
+
+    start = time()
+    size_before = file_path.stat().st_size
+    size_after = 0
+    
+    part_path = Path(str(file_path) + ".part")
+
+    while time() - start < timeout:
+        if not os.path.exists(part_path) and file_path.stat().st_size != 0:
+            if size_before == size_after and size_after > 0:
+                return True
+        size_before = file_path.stat().st_size
+        sleep(wait_seconds)
+        size_after = file_path.stat().st_size
+
+    return False

@@ -5,10 +5,11 @@ import youtube_downloader
 import clean_up
 from time import sleep
 import subprocess
+import download_path
 
 # extract from spotify
 exportify.extract()
-songs = liked_songs_parser.read_songs("Liked_Songs_copy.csv") 
+songs = liked_songs_parser.read_songs(download_path.get_downloads_folder() / "Liked_Songs.csv") 
 
 # find url
 for song in songs:
@@ -22,11 +23,13 @@ for song in songs:
 liked_songs_parser.write_songs(songs) # out: songs_and_artists.csv
 
 # download from youtube
+print("Downloading songs")
 for song in songs:
     youtube_downloader.download(song["URL"])
 youtube_downloader.move_downloads()
 
 # move to phone
+print("Moving songs to phone")
 result = subprocess.run(
     [
         "powershell.exe",
@@ -44,5 +47,5 @@ else:
     print(f"Script failed or some files were unconfirmed (exit code {result.returncode}).")
 
 
-# clean up 
-result = clean_up.run(dry_run=True) # dry_run=True
+# clean up
+result = clean_up.run() # dry_run=True

@@ -220,6 +220,7 @@ def find(song_name: str, artist: str = "",
     Never raises on lookup errors. The title is YouTube's own video title,
     e.g. "Petite Meller - In Love With Myself (Official Video)".
     """
+    print("Finding youtube url that matches extracted song name")
     artists = parse_artists(artist)
     key = f"{normalize(song_name)}|{normalize(';'.join(artists))}"
 
@@ -229,6 +230,7 @@ def find(song_name: str, artist: str = "",
     # them so the song is looked up again and saved in the new format.
     if isinstance(entry, dict) and entry.get("url"):
         print(f"{entry['url']}  (cached)")
+        print(f"{entry.get("title")}  (cached)")
         return entry["url"], entry.get("title")
 
     try:

@@ -6,7 +6,7 @@ Command line:
     python parse_liked_songs.py input.csv output.csv
 
 From another script:
-    from parse_liked_songs import read_songs, write_songs
+    from parse_liked_songs import read_songs, write_songs, strip_quotes
 """
 import csv
 import sys
@@ -16,6 +16,7 @@ FIELDS = ["Track Name", "Artist Name(s)"]
 
 def read_songs(input_file="Liked_Songs.csv"):
     """Return a list of {"Track Name": ..., "Artist Name(s)": ...} dicts."""
+    print("Reading from exported csv")
     # utf-8-sig strips the BOM that the export puts before the first column name
     with open(input_file, newline="", encoding="utf-8-sig") as src:
         return [
@@ -25,7 +26,8 @@ def read_songs(input_file="Liked_Songs.csv"):
 
 
 def write_songs(songs, output_file="songs_and_artists.csv"):
-    """Write a list of song dicts to a CSV file."""
+    """Write a list of song dicts to a CSV file (double quotes removed)."""
+    print(f"Creating filtered csv: {output_file}")
     # Use the keys of the dicts (in order) so any columns you add are saved too
     fieldnames = list(songs[0].keys()) if songs else FIELDS
     with open(output_file, "w", newline="", encoding="utf-8") as dst:

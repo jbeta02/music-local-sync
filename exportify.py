@@ -5,10 +5,16 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from pathlib import Path
 from time import sleep
+from time import time
 import os
 import getpass
+from dotenv import load_dotenv
+import download_path
 
 def extract():
+    print("Extracting from Spotify")
+
+    load_dotenv()
 
     # get password from user but dont show it while it is getting typed
     spotify_password = getpass.getpass("Enter Spotify password to automate login (will not be saved or displayed for your security): ")
@@ -28,6 +34,7 @@ def extract():
     # Login (expect user to already be logged in)
     # input id="username"
     username = wait.until(EC.visibility_of_element_located((By.ID, "username")))
+    print(os.getenv("SPOTIFY_EMAIL"))
     username.send_keys(os.getenv("SPOTIFY_EMAIL"))
 
     # click continue
@@ -63,16 +70,13 @@ def extract():
     export_button.click()
 
     # wait for download completion
-    downloads_path = Path.home() / "Downloads"
-    target_file = downloads_path / "Liked_Songs.csv"
-    wait_time = 10
-    while not target_file.is_file() and wait_time != 0:
-        sleep(1)
-        wait_time -= 1
-    if wait_time == 0:
-        print("download not completed")
+    downloads_path = download_path.get_downloads_folder()
+    file_name = "Liked_Songs.csv"
+    target_file = downloads_path / file_name
+    if download_path.is_file_ready(target_file):
+        print(f"{file_name} downloaded")
     else:
-        print("Liked_Songs.csv downloaded")
+        print("file not downloaded")
 
     # Close the entire browser session
     driver.quit()

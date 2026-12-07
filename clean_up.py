@@ -110,6 +110,7 @@ def run(downloads: str | Path | None = None,
     Raises ValueError if the folder is a drive root, your home folder or your Downloads
     folder, and NotADirectoryError if the folder path exists but is a file.
     """
+    print("Cleaning up temporary files and folders created during run")
     folder = Path(downloads) if downloads else get_output_folder()
     check_safe_to_delete(folder)
 

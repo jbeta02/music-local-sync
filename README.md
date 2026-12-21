@@ -5,7 +5,7 @@ Music Local Sync is a command line tool that syncs your phone's local music libr
 # Requirements
 
 - A Windows PC
-- [Firefox](https://www.mozilla.org/firefox/), which the app uses to export your Liked Songs and download the music
+- Chrome, Edge, or Firefox, which the app uses to export your Liked Songs and download the music
 - Python 3.12 or newer (see [Download Python](#download-python))
 - A Spotify account that you can log in to with an email and password
 - An Android phone and a USB cable that supports file transfer
@@ -42,7 +42,7 @@ Move the `music-local-sync` folder to wherever you want to keep it. Then open a 
 python first_time_setup.py
 ```
 
-The script creates a virtual environment, installs the required packages, and asks for your Spotify email. The email is saved in a file named `.env` in the same folder. To change it later, edit that file or run the script again.
+The script creates a virtual environment, installs the required packages, and asks for your Spotify email and which browser you use (`chrome`, `edge`, or `firefox`). Your answers are saved in a file named `.env` in the same folder. To change them later, edit that file or run the script again.
 
 # Usage
 
@@ -63,7 +63,7 @@ The script creates a virtual environment, installs the required packages, and as
 
 3. If you are pulling a new list, enter your Spotify password. Nothing appears on screen as you type. The password is only used to log in to Spotify and is not saved.
 
-4. Firefox opens and exports your Liked Songs. Leave the window alone until it closes. The app then finds and downloads the songs in the background, which can take a while for a long list.
+4. Your browser opens and exports your Liked Songs. Leave the window alone until it closes. The app then finds and downloads the songs in the background, which can take a while for a long list.
 
 5. When asked, plug in your phone, unlock it, and set the USB mode to **File transfer**. If your phone has more than one storage volume, choose which one to use.
 
@@ -92,12 +92,12 @@ The app depends on the Exportify, Spotify login, and yt-to-mp3 web pages. If one
 
 1. **Export the list.** `exportify.py` logs in to [Exportify](https://exportify.net/) with your Spotify account and downloads your Liked Songs as a CSV file. `liked_songs_parser.py` reads the track and artist names from it.
 2. **Find each song.** `music_video_finder.py` searches YouTube with yt-dlp and scores the results. It favors matching titles and artists and official uploads, and avoids covers, remixes, live versions, and similar.
-3. **Download.** `youtube_downloader.py` converts each video to an MP3 through [yt-to-mp3.net](https://yt-to-mp3.net/) using a hidden Firefox window. It then moves the files to `youtube_downloader_output` in your Downloads folder.
+3. **Download.** `youtube_downloader.py` converts each video to an MP3 through [yt-to-mp3.net](https://yt-to-mp3.net/) using a hidden browser window. It then moves the files to `youtube_downloader_output` in your Downloads folder.
 4. **Tag and rename.** `metadata_matcher.py` writes the title, artist, album, date, genre, and ISRC from Spotify to each file, and renames it to `Artist - Track Name.mp3`.
 5. **Copy to the phone.** `send-music.ps1` copies the files over USB using features built in to Windows, so the phone does not need an app or developer mode.
 6. **Clean up.** `clean_up.py` deletes the `youtube_downloader_output` folder after a successful transfer.
 
-Two helper modules are shared between the steps: `download_path.py` locates the Downloads folder, and `download_cache.py` keeps track of downloaded songs.
+Three helper modules are shared between the steps: `browser.py` starts the browser you chose, `download_path.py` locates the Downloads folder, and `download_cache.py` keeps track of downloaded songs.
 
 ## Saved Files
 
@@ -105,7 +105,7 @@ These files stay in the project folder between runs so that work is not repeated
 
 | File | Contents |
 | --- | --- |
-| `.env` | Your Spotify email |
+| `.env` | Your Spotify email and browser |
 | `Liked_Songs.csv` | The last export from Spotify |
 | `songs_and_artists.csv` | Each song with its YouTube link and MP3 file name |
 | `url_cache.json` | YouTube search results. To search for a song again, delete its entry. |

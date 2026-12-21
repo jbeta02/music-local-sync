@@ -1,4 +1,3 @@
-from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -9,6 +8,7 @@ from time import time
 import os
 import getpass
 from dotenv import load_dotenv
+import browser
 import download_path
 
 def extract():
@@ -20,7 +20,7 @@ def extract():
     spotify_password = getpass.getpass("Enter Spotify password to automate login (will not be saved or displayed for your security): ")
 
     # Initialize the browser
-    driver = webdriver.Firefox()
+    driver = browser.create_driver()
 
     # Navigate to a URL
     driver.get("https://exportify.net/")

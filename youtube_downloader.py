@@ -1,4 +1,3 @@
-from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
@@ -9,6 +8,7 @@ import csv
 import os
 import sys
 
+import browser
 # Shared with clean_up.py so both agree on the Downloads folder and the output folder name.
 import download_path
 
@@ -16,7 +16,7 @@ DEFAULT_CSV = Path(__file__).resolve().parent / "songs_and_artists.csv"
 URL_COLUMN = "URL"
 TITLE_COLUMN = "YT Title"          # only used for display in messages
 FILE_NAME_COLUMN = "file_name"     # name of the mp3 that was actually saved in Downloads
-HEADLESS = True                     # False shows the Firefox window, to see what goes wrong
+HEADLESS = True                     # False shows the browser window, to see what goes wrong
 
 
 def wait_for_new_mp3(folder: Path, before: set, timeout=60, interval=1):
@@ -85,10 +85,7 @@ def download(song_url, csv_path=None):
     downloads_path = download_path.get_downloads_folder()
 
     # Initialize the browser
-    options = webdriver.FirefoxOptions()
-    if HEADLESS:
-        options.add_argument("-headless")
-    driver = webdriver.Firefox(options=options)
+    driver = browser.create_driver(headless=HEADLESS)
     try:
         # Navigate to a URL
         driver.get("https://yt-to-mp3.net/")

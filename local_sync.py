@@ -91,7 +91,7 @@ def download_songs(songs: list[dict], redownload: bool) -> None:
 
 def main():
     # questions first, before the Spotify password prompt
-    pull = ask_yes_no("Has your Spotify Liked Songs list changed since the last run? Pull a new list?")
+    pull = ask_yes_no("Has your Spotify Liked Songs list changed since the last run? Pull a new or updated list?")
     if not pull and not (SONGS_CSV.is_file() and LIKED_CSV.is_file()):
         missing = SONGS_CSV.name if not SONGS_CSV.is_file() else LIKED_CSV.name
         print(f"No saved {missing} from a previous run, so a new list will be pulled.")

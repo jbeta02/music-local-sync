@@ -25,6 +25,13 @@ def read_songs(input_file="Liked_Songs.csv"):
         ]
 
 
+def read_saved_songs(input_file="songs_and_artists.csv"):
+    """Return every row (all columns: URL, YT Title, file_name ...) of a CSV written by write_songs."""
+    print(f"Reading saved songs from {input_file}")
+    with open(input_file, newline="", encoding="utf-8-sig") as src:
+        return [dict(row) for row in csv.DictReader(src)]
+
+
 def write_songs(songs, output_file="songs_and_artists.csv"):
     """Write a list of song dicts to a CSV file (double quotes removed)."""
     print(f"Creating filtered csv: {output_file}")

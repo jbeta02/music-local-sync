@@ -5,4 +5,6 @@ __pycache__/
 Liked_Songs.csv
 Liked_Songs_copy.csv
 url_cache.json
+download_cache.json
+*.tmp
 songs_and_artists.csv

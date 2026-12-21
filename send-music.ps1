@@ -14,7 +14,8 @@
   Default: Music   (use "Music\Album" for a nested folder)
 
 .PARAMETER DetectTimeoutSeconds
-  How long to wait for the phone to appear after the prompt. Default: 120
+  After this many seconds without a new device, print a reminder. The script keeps
+  waiting for the phone after that (there is no time limit). Default: 120
 
 .PARAMETER CopyTimeoutSeconds
   How long to wait for each file to finish copying. Default: 180
@@ -71,15 +72,19 @@ Write-Host ""
 Write-Host "Make sure the phone is UNPLUGGED. Then plug it in now," -ForegroundColor Yellow
 Write-Host "unlock it, and set USB mode to 'File transfer'..." -ForegroundColor Yellow
 
+# Wait as long as it takes: the user may have walked away while the songs downloaded.
 $phone = $null
-for ($t = 0; $t -lt $DetectTimeoutSeconds -and -not $phone; $t++) {
+for ($t = 0; -not $phone; $t++) {
     Start-Sleep -Seconds 1
     $phone = $thisPC.Items() | Where-Object {
         $before -notcontains $_.Path -and $_.Path -notmatch '^[A-Za-z]:\\'
     } | Select-Object -First 1
-}
-if (-not $phone) {
-    throw "No new device appeared within $DetectTimeoutSeconds seconds."
+    if (-not $phone -and $t + 1 -eq $DetectTimeoutSeconds) {
+        Write-Host ""
+        Write-Host "No new device detected after $DetectTimeoutSeconds seconds. Still waiting..." -ForegroundColor Yellow
+        Write-Host "Plug in the phone, unlock it and set USB mode to 'File transfer'." -ForegroundColor Yellow
+        Write-Host "(If it was already plugged in, unplug it and plug it in again.)" -ForegroundColor Yellow
+    }
 }
 Write-Host "Detected device: $($phone.Name)" -ForegroundColor Green
 

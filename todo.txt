@@ -1,1 +1,15 @@
+After files have downloaded from youtube and moving files to folder but before moving to phone, use the Liked Songs csv and compare that
+to the downloaded song titles. Match the songs with the csv list then edit the file to 
+make the title with what is on the csv and edit the mp3 file metadata using the Liked songs
+data. Call the tool that makes this metadata change: metadata_matcher.py
+
+add download cache so files don't get redownloaded on a fail. If I re run the app. 
+
+add option to not redownload already downloaded songs, use cache to determine. So don't delete cache file on clean up. 
+This option to not download you be asked at the start of program. Ask if spotify list has update if so ask if user wants
+to pull new list. If the user states they did not update spotify then skip exportify section and use saved songs and artists
+from last run. Change clean_up to reflect this change. Next ask if user wants to redownload songs that have already 
+been donwloaded in the past. If so then delete the download cache and download everything fresh, build a new download 
+cache in the process. 
+
 create readme showing how to setup and use

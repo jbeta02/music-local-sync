@@ -27,6 +27,7 @@ import random
 import re
 import sys
 import time
+import unicodedata
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -55,11 +56,29 @@ BONUS_WORDS = {
 # Text helpers
 # --------------------------------------------------------------------------
 
+# Characters that look like brackets but count as letters, e.g. "Call your name ᐸGvᐳ"
+# (Canadian syllabics). Turned into real brackets so they are treated as punctuation.
+_LOOKALIKE_BRACKETS = str.maketrans({"ᐸ": "<", "ᐳ": ">"})
+
+# Bracketed parts of a title: (..), [..], <..> and full-width/CJK brackets.
+_BRACKETED = re.compile(r"[\(\[<（［＜〈《「『【]([^\)\]>）］＞〉》」』】]+)[\)\]>）］＞〉》」』】]")
+
+
 def normalize(s: str) -> str:
     """Lowercase and strip punctuation, keeping letters from any language
     (so Japanese, Portuguese etc. titles are not reduced to nothing)."""
-    s = re.sub(r"[^\w\s]", " ", s.lower())
+    s = re.sub(r"[^\w\s]", " ", s.translate(_LOOKALIKE_BRACKETS).lower())
     return re.sub(r"\s+", " ", s).strip()
+
+
+def title_tags(title: str) -> list[str]:
+    """Bracketed tags of a track name, normalized: "Call Your Name (Gv)" -> ["gv"].
+
+    Meant for a title already passed through clean_title, so "(feat. ...)",
+    "(with ...)" and "(from ...)" are gone.
+    """
+    tags = (normalize(t) for t in _BRACKETED.findall(title.translate(_LOOKALIKE_BRACKETS)))
+    return [t for t in tags if t]
 
 
 def clean_title(title: str) -> str:
@@ -122,13 +141,70 @@ def search(query: str) -> list[dict]:
 # Scoring
 # --------------------------------------------------------------------------
 
-def score(entry: dict, query: str, artists: list[str]) -> float:
+RANK_POINTS = 50          # points for YouTube's own #1 result ...
+RANK_STEP = 10            # ... and this many fewer for each place below it
+AUTO_GENERATED_POINTS = 25
+TAG_POINTS = 30           # Spotify title has a tag like "(Gv)": + if the video title has it, - if not
+TITLE_MATCH_POINTS = 80   # x the share of the Spotify title's words found in the video title
+MIN_TITLE_MATCH = 0.5     # below this share the video is treated as a different song:
+                          # no artist, auto-generated, channel or "official" points
+MIN_COMPACT_LENGTH = 8    # shortest title matched with spaces removed ("eat" is in "great")
+
+
+def _fold(s: str) -> str:
+    """normalize() plus accents removed, for comparing titles: "Bauklötze" -> "bauklotze"."""
+    s = unicodedata.normalize("NFKD", normalize(s))
+    return "".join(c for c in s if not unicodedata.combining(c))
+
+
+def title_match(track: str, video_title: str) -> float:
+    """Share (0-1) of the Spotify track's words that appear in the video title.
+
+    Accents are ignored. A title written without spaces also counts
+    ("You See Big Girl" matches "YouSeeBIGGIRL"), and so does only the part
+    before " - " ("よふかしのうた - Yofukashino Uta" matches a video titled
+    "よふかしのうた").
+    """
+    video = _fold(video_title)
+    video_words = set(video.split())
+    video_compact = video.replace(" ", "")
+
+    candidates = [track]
+    if " - " in track:
+        candidates.append(track.split(" - ", 1)[0])
+
+    best = 0.0
+    for candidate in candidates:
+        words = _fold(candidate).split()
+        if not words:
+            continue
+        compact = "".join(words)
+        if len(compact) >= MIN_COMPACT_LENGTH and compact in video_compact:
+            return 1.0
+        best = max(best, sum(w in video_words for w in words) / len(words))
+    return best
+
+
+def score(entry: dict, query: str, artists: list[str], rank: int = 0) -> float:
+    """Score one search result; rank is its position in YouTube's results (0 = top)."""
     raw_title = entry.get("title") or ""
     channel = entry.get("channel") or entry.get("uploader") or ""
     channel_norm = normalize(channel)
     title = normalize(raw_title)
     q = normalize(query)
     s = 0.0
+
+    # Title words first: is this the right song at all? Official uploads of a
+    # different song by the same artist must not win on being official.
+    match = title_match(query, raw_title)
+    s += TITLE_MATCH_POINTS * match
+    right_song = match >= MIN_TITLE_MATCH
+
+    # Version tags from the Spotify title, e.g. "(Gv)", "(Remix)", "(Live)", "(demo)":
+    # the video should be that version. Every word of the tag must be in the video title.
+    title_words = set(title.split())
+    for tag in title_tags(query):
+        s += TAG_POINTS if set(tag.split()) <= title_words else -TAG_POINTS
 
     # Artist matching: the first listed artist is the primary one.
     for i, artist in enumerate(artists):
@@ -137,35 +213,39 @@ def score(entry: dict, query: str, artists: list[str]) -> float:
             continue
         weight = 30 if i == 0 else 10
         if a in title or a in channel_norm:
-            s += weight
+            if right_song:
+                s += weight
             title = title.replace(a, " ")   # don't let the artist dilute title similarity
     title = re.sub(r"\s+", " ", title).strip()
 
-    # Title similarity (0-60), exact containment, and word overlap.
+    # Title similarity (0-60).
     s += SequenceMatcher(None, q, title).ratio() * 60
-    if q and q in title:
-        s += 30
-    q_words = set(q.split())
-    s += 20 * len(q_words & set(title.split())) / max(len(q_words), 1)
 
-    # Official-release signals and unwanted-version penalties.
+    # YouTube's own ranking: its top result is usually the song.
+    s += max(RANK_POINTS - RANK_STEP * rank, 0)
+
+    # Official-upload signals, only for a video of the right song.
     lowered = raw_title.lower()
-    for word, pts in BONUS_WORDS.items():
-        if word in lowered:
-            s += pts
-            break
+    if right_song:
+        # Uploads auto-generated from the label's release ("Provided to YouTube by ...").
+        if (entry.get("description") or "").lstrip().lower().startswith("provided to youtube by"):
+            s += AUTO_GENERATED_POINTS
+        for word, pts in BONUS_WORDS.items():
+            if word in lowered:
+                s += pts
+                break
+        chan_lower = channel.lower()
+        if "vevo" in chan_lower:
+            s += 20
+        if chan_lower.endswith("- topic"):
+            s += 20                     # auto-generated official uploads
+        if entry.get("channel_is_verified"):
+            s += 10
+
+    # Unwanted-version penalties.
     for word, pts in PENALTY_WORDS.items():
         if word in lowered and word not in q:
             s -= pts
-
-    # Channel signals.
-    chan_lower = channel.lower()
-    if "vevo" in chan_lower:
-        s += 20
-    if chan_lower.endswith("- topic"):
-        s += 20                     # auto-generated official uploads
-    if entry.get("channel_is_verified"):
-        s += 10
 
     # Popularity (small weight) and a sane duration for a song.
     views = entry.get("view_count") or 0
@@ -184,13 +264,14 @@ def find_music_video(query: str,
     query = clean_title(query) or query
     primary = artists[0] if artists else ""
 
-    results = search(f"{query} {primary} official".replace("  ", " ").strip())
+    results = search(f"{query} {primary} song".replace("  ", " ").strip())
     if not results and primary:
-        results = search(f"{query} official")
+        results = search(f"{query} song")
     if not results:
         return None, None
 
-    best = max(results, key=lambda e: score(e, query, artists))
+    # results are in YouTube's order, so the index is YouTube's ranking
+    best = max(enumerate(results), key=lambda pair: score(pair[1], query, artists, pair[0]))[1]
     return f"https://www.youtube.com/watch?v={best['id']}", best.get("title")
 
 

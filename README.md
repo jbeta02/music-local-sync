@@ -20,7 +20,9 @@ Music Local Sync is a command line tool that syncs your phone's local music libr
 
 2. Open the downloaded file and click **Install Python**. Keep **Launch when ready** checked.
 
-   <img src="Screenshots/Installer.png" alt="Python install manager installer" width="80%">
+   <p align="center">
+     <img src="Screenshots/Installer.png" alt="Python install manager installer" width="80%">
+   </p>
 
 3. When asked to add the commands directory to your PATH, answer `y`.
 

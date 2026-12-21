@@ -16,6 +16,7 @@ DEFAULT_CSV = Path(__file__).resolve().parent / "songs_and_artists.csv"
 URL_COLUMN = "URL"
 TITLE_COLUMN = "YT Title"          # only used for display in messages
 FILE_NAME_COLUMN = "file_name"     # name of the mp3 that was actually saved in Downloads
+HEADLESS = True                     # False shows the Firefox window, to see what goes wrong
 
 
 def wait_for_new_mp3(folder: Path, before: set, timeout=60, interval=1):
@@ -84,7 +85,10 @@ def download(song_url, csv_path=None):
     downloads_path = download_path.get_downloads_folder()
 
     # Initialize the browser
-    driver = webdriver.Firefox()
+    options = webdriver.FirefoxOptions()
+    if HEADLESS:
+        options.add_argument("-headless")
+    driver = webdriver.Firefox(options=options)
     try:
         # Navigate to a URL
         driver.get("https://yt-to-mp3.net/")
